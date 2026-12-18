@@ -51,11 +51,18 @@ static bool Install(){
     if(!window){api->Release();return false;}
     D3DPRESENT_PARAMETERS pp{};pp.Windowed=TRUE;pp.SwapEffect=D3DSWAPEFFECT_DISCARD;
     pp.hDeviceWindow=window;pp.BackBufferWidth=pp.BackBufferHeight=16;pp.BackBufferFormat=D3DFMT_X8R8G8B8;
-    IDirect3DDevice9Ex* device=nullptr;
-    HRESULT hr=api->CreateDeviceEx(D3DADAPTER_DEFAULT,D3DDEVTYPE_HAL,window,
-        D3DCREATE_HARDWARE_VERTEXPROCESSING|D3DCREATE_MULTITHREADED|D3DCREATE_NOWINDOWCHANGES,&pp,nullptr,&device);
+    constexpr DWORD kFlags=D3DCREATE_HARDWARE_VERTEXPROCESSING|D3DCREATE_MULTITHREADED|D3DCREATE_NOWINDOWCHANGES;
+    // Use IDirect3D9::CreateDevice (slot 16) rather than CreateDeviceEx (slot 20)
+    // so early hooks like spicefast do not mistake this temporary probe for the game window.
+    IDirect3DDevice9* device=nullptr;
+    HRESULT hr=api->CreateDevice(D3DADAPTER_DEFAULT,D3DDEVTYPE_HAL,window,kFlags,&pp,&device);
+    if(FAILED(hr)||!device){
+        IDirect3DDevice9Ex* deviceEx=nullptr;
+        hr=api->CreateDeviceEx(D3DADAPTER_DEFAULT,D3DDEVTYPE_HAL,window,kFlags,&pp,nullptr,&deviceEx);
+        device=deviceEx;
+    }
     bool ok=false;
-    if(SUCCEEDED(hr)){
+    if(SUCCEEDED(hr)&&device){
         void* target=(*(void***)device)[38];
         ok=MH_CreateHook(target,(void*)&Target,(void**)&original)==MH_OK&&MH_EnableHook(target)==MH_OK;
         device->Release();
